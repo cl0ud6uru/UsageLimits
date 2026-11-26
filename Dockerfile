@@ -11,6 +11,7 @@ COPY --chmod=0444 usagelimits/__init__.py \
      usagelimits/protocol.py \
      usagelimits/server.py \
      /app/usagelimits/
+RUN chmod 0755 /app/usagelimits
 USER 10001:10001
 EXPOSE 8765
 CMD ["python", "-m", "usagelimits"]
