@@ -1,0 +1,10 @@
+**
+!usagelimits/
+usagelimits/**
+!usagelimits/__init__.py
+!usagelimits/__main__.py
+!usagelimits/auth.py
+!usagelimits/codex.py
+!usagelimits/organization.py
+!usagelimits/protocol.py
+!usagelimits/server.py

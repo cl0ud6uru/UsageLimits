@@ -1,0 +1,43 @@
+services:
+  usagelimits:
+    build: .
+    user: "${USAGELIMITS_UID:-10001}:${USAGELIMITS_GID:-10001}"
+    environment:
+      USAGELIMITS_BIND: 0.0.0.0
+      USAGELIMITS_AGENTS_FILE: /run/secrets/agents
+    secrets:
+      - agents
+    ports:
+      - "127.0.0.1:8765:8765"
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    cpus: 0.5
+    mem_limit: 128m
+    pids_limit: 64
+    logging:
+      driver: local
+      options:
+        max-size: "5m"
+        max-file: "2"
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - |
+          import http.client
+          import sys
+          conn = http.client.HTTPConnection("127.0.0.1", 8765, timeout=2)
+          conn.request("GET", "/healthz", headers={"Host": "127.0.0.1:8765"})
+          sys.exit(0 if conn.getresponse().status == 200 else 1)
+      interval: 30s
+      timeout: 3s
+      retries: 3
+      start_period: 5s
+
+secrets:
+  agents:
+    file: "${USAGELIMITS_AGENTS_SOURCE:?Set USAGELIMITS_AGENTS_SOURCE to the agents file path}"

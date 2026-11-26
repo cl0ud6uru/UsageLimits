@@ -1,0 +1,16 @@
+# UsageLimits
+
+Read-only, stateless Streamable HTTP MCP. The service publishes to IPv4 loopback only; use an existing authenticated private tunnel, not a public reverse proxy. No upstream writes or account changes are implemented.
+
+## Run and verify
+
+1. In host secret storage create a directory restricted to the operator. Generate a separate random `secrets.token_urlsafe(32)` bearer for each explicitly approved agent. The service allowlist contains one `agent-name SHA256_HEX_OF_ASCII_BEARER` record per line (no plaintext bearers). Place the allowlist in a mode-0600 regular file owned by the configured container UID; supply only its path as `USAGELIMITS_AGENTS_SOURCE`. Distribute bearers only through approved secret storage. Restart the service after changing or revoking agents; it loads verifiers on startup.
+2. Run `docker compose config --quiet` and `docker compose up -d --build`. The MCP path is `/mcp`. Use a tunnel preserving the configured localhost port and host header. Clients send their bearer on every request, negotiate MCP `2025-06-18` with `initialize`, then send `MCP-Protocol-Version` and accept JSON and event stream. `/healthz` discloses only liveness. Never configure this MCP in a shared profile with unapproved conversations.
+3. Run `python -m unittest discover -s tests -q`. In deployment, confirm missing/wrong auth gets 401 and an approved probe can initialize, list and call all tools. Check that absent sources return unavailable, not zero. Check Docker port bindings and confirm no public ingress. Stop only this Compose project to roll back.
+
+## Optional providers
+
+- **Codex/ChatGPT:** On the VPS, run `python -m usagelimits.host_helper --socket <absolute-socket-path> --codex <absolute-codex-cli-path>` as a dedicated nonroot operating-system identity with an existing, approved native Codex login. The helper requires a private directory and creates an owner-only socket. Bind-mount only that socket via a local Compose override and set `USAGELIMITS_CODEX_SOCKET` to the mounted path. Use the same UID for the helper and the nonroot container (`USAGELIMITS_UID`); recreate the container after replacing the socket inode. Never mount credential files, all of a home directory, or an app-server transport. The helper talks stdio and sends only the two official account reads. Codex allowance windows show usage and resets when exposed; ChatGPT activity is not remaining allowance. ChatGPT-wide quota is explicitly unavailable.
+- **OpenAI API:** In a local Compose override, mount a mode-0600, runtime-UID-readable reporting key file and set `USAGELIMITS_OPENAI_KEY_FILE`, `USAGELIMITS_OPENAI_ORG_ID`, and `USAGELIMITS_OPENAI_PROJECT_IDS` (comma-separated). Organization-wide access requires no project filter and explicit `USAGELIMITS_OPENAI_ALLOW_ORG_WIDE=1`. Use the least privileged existing credential that the documented reporting endpoints accept; an ordinary project key may be denied. Reports are completion usage and costs separately, with UTC dates and exclusive end dates. Costs are grouped by currency, not mixed. No org/project overrides are accepted from callers.
+
+For enabled sources, run a real MCP read from each configured operation and record status only. No provider is enabled by the base Compose file.
