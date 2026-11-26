@@ -3,7 +3,7 @@ FROM python:3.12-slim-bookworm
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1
 WORKDIR /app
-COPY usagelimits/__init__.py \
+COPY --chmod=0444 usagelimits/__init__.py \
      usagelimits/__main__.py \
      usagelimits/auth.py \
      usagelimits/codex.py \
