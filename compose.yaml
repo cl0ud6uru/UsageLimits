@@ -1,6 +1,7 @@
 services:
   usagelimits:
     build: .
+    restart: unless-stopped
     user: "${USAGELIMITS_UID:-10001}:${USAGELIMITS_GID:-10001}"
     environment:
       USAGELIMITS_BIND: 0.0.0.0
