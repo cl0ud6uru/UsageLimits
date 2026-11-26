@@ -24,7 +24,8 @@ class ImageTests(unittest.TestCase):
         recipe = (ROOT / "Dockerfile").read_text().replace("\\\n", " ")
         copies = [shlex.split(line) for line in recipe.splitlines() if line.startswith("COPY ")]
         self.assertEqual(len(copies), 1)
-        self.assertEqual(set(copies[0][1:-1]), runtime)
+        self.assertEqual(copies[0][1], "--chmod=0444")
+        self.assertEqual(set(copies[0][2:-1]), runtime)
         self.assertEqual(copies[0][-1], "/app/usagelimits/")
         self.assertIn("USER 10001:10001", recipe.splitlines())
         self.assertIn('CMD ["python", "-m", "usagelimits"]', recipe.splitlines())
