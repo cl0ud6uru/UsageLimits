@@ -1,7 +1,9 @@
-"""Loopback-facing MCP HTTP endpoint. No request or upstream data is logged."""
+"""Loopback-facing MCP HTTP endpoint. Log only bounded protocol diagnostics."""
 
 import json
 import os
+import re
+import sys
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
@@ -13,6 +15,10 @@ from .protocol import VERSION, Protocol, error
 PORT = 8765
 HOSTS = {f"127.0.0.1:{PORT}", f"localhost:{PORT}"}
 MAX_BODY = 16 * 1024
+# Transport compatibility for this stateless, read-only JSON-RPC subset.
+# Keep the legacy initialize negotiation unchanged; do not advertise discovery.
+CALL_VERSIONS = {"2025-03-26", VERSION, "2025-11-25", "2026-07-28"}
+COMMAND_ID = re.compile(r"cmd_[0-9a-f]{8}(?:_[0-9a-f]{4}){3}_[0-9a-f]{12}\Z")
 
 
 def unique_members(pairs: list[tuple]) -> dict:
@@ -105,7 +111,18 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(400, error(None, -32700, "Invalid JSON"))
 
         is_init = isinstance(message, dict) and message.get("method") == "initialize"
-        if not is_init and self.single_header("MCP-Protocol-Version") != VERSION:
+        versions = self.headers.get_all("MCP-Protocol-Version", [])
+        version_ok = not versions or (len(versions) == 1 and versions[0] in CALL_VERSIONS)
+        if isinstance(message, dict) and message.get("method") == "tools/call":
+            request_id = self.single_header("X-Request-Id")
+            diagnostic = {"event": "mcp_tool_call_transport",
+                          "version": ("absent" if not versions else versions[0]
+                                      if len(versions) == 1 and version_ok else "rejected"),
+                          "session_header_present": "Mcp-Session-Id" in self.headers}
+            if COMMAND_ID.fullmatch(request_id):
+                diagnostic["command_id"] = request_id
+            print(json.dumps(diagnostic), file=sys.stderr, flush=True)
+        if not is_init and not version_ok:
             return self.reply(400, error(None, -32600, "Unsupported MCP protocol version"))
         try:
             response = self.server.protocol.dispatch(message)

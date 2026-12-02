@@ -165,6 +165,18 @@ class ProtocolTests(unittest.TestCase):
         self.assertNotIn("Access-Control-Allow-Origin", headers)
         self.assertEqual(headers["Cache-Control"], "no-store")
 
+    def test_stateless_tunnel_calls_accept_known_protocol_headers(self):
+        params = {"name": "chatgpt_remaining_quota", "arguments": {}}
+        for version in (None, "2025-03-26", VERSION, "2025-11-25", "2026-07-28"):
+            with self.subTest(version=version):
+                code, reply = self.rpc("tools/call", params, headers={"MCP-Protocol-Version": version})
+                self.assertEqual(code, 200)
+                self.assertEqual(reply["result"]["structuredContent"]["reason"], "unsupported_counter")
+        for version in ("", "9999-01-01"):
+            self.assertEqual(self.rpc("tools/call", params, headers={"MCP-Protocol-Version": version})[0], 400)
+        self.assertEqual(self.rpc("tools/call", params, duplicate=[("MCP-Protocol-Version", VERSION)])[0], 400)
+        self.assertEqual(self.rpc("tools/call", params, headers={"Authorization": None, "MCP-Protocol-Version": "2026-07-28"})[0], 401)
+
     def test_malformed_messages_are_bounded_and_sanitized(self):
         sentinel = "private-test-detail"
         for blob in [b"{", b'{"a":0,"a":1}', b'{"bad":NaN}', b"\xff", b"[" * 1200]:
