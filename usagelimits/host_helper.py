@@ -15,7 +15,8 @@ import time
 from .codex import COMMANDS, MAX_BYTES, ReadFailure, parse_message, project_read, read_socket, time_left, unavailable
 
 
-METHODS = {"allowance": "account/rateLimits/read", "activity": "account/usage/read"}
+METHODS = {"allowance": "account/rateLimits/read", "activity": "account/usage/read",
+           "banked_resets": "account/rateLimits/read"}
 READ_SECONDS = 6.0
 
 

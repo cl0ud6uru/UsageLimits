@@ -23,6 +23,7 @@ def record(properties: dict) -> dict:
 DATE = {"type": "string", "format": "date", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"}
 COUNT = {"type": "integer", "minimum": 0}
 NULLABLE_COUNT = {"type": ["integer", "null"], "minimum": 0}
+RESET = record({"granted_at": COUNT, "expires_at": NULLABLE_COUNT})
 PERCENT = {"type": "number", "minimum": 0, "maximum": 100}
 UNAVAILABLE = record({"status": {"const": "unavailable"}, "reason": {"type": "string"}})
 WINDOW = record({
@@ -79,6 +80,11 @@ class Protocol:
         tools = (
             Tool("codex_allowance_windows", "Current primary and secondary Codex allowance windows.",
                  report({"windows": {"type": "array", "items": WINDOW}}), codex.allowance),
+            Tool("codex_banked_resets",
+                 "Count available banked Codex rate-limit resets and list their grant/expiration times "
+                 "in UTC Unix seconds, soonest expiry first. Detail rows may be partial or absent. Never redeems a reset.",
+                 report({"available_count": COUNT, "details_status": {"enum": ["complete", "partial", "not_provided"]},
+                         "resets": {"type": ["array", "null"], "items": RESET}}), codex.banked_resets),
             Tool("chatgpt_token_activity",
                  "ChatGPT account lifetime activity summary and available daily token buckets.",
                  report({

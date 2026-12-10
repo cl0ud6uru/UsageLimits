@@ -8,7 +8,7 @@ import time
 
 
 # The helper accepts a single fixed command per half-closed Unix connection.
-COMMANDS = {"allowance": b"allowance\n", "activity": b"activity\n"}
+COMMANDS = {"allowance": b"allowance\n", "activity": b"activity\n", "banked_resets": b"banked_resets\n"}
 MAX_BYTES = 1024 * 1024
 CLIENT_SECONDS = 10.0
 MAX_INTEGER = 2**53 - 1  # Exact integer range in JavaScript clients.
@@ -112,6 +112,48 @@ def _windows(rows):
     return {"status": "available", "windows": windows}
 
 
+def _reset_report(count, rows):
+    """Validate public fields at both boundaries; never infer the count from rows."""
+    count = _integer(count)
+    if rows is None:
+        return {"status": "available", "available_count": count, "details_status": "not_provided", "resets": None}
+    if not isinstance(rows, list) or len(rows) > count:
+        raise ReadFailure("invalid_response")
+    resets = []
+    for row in rows:
+        row = _object(row)
+        granted = _integer(row.get("granted_at"), maximum=253402300799)
+        expires = _integer(row.get("expires_at"), minimum=granted, maximum=253402300799, optional=True)
+        resets.append({"granted_at": granted, "expires_at": expires})
+    resets.sort(key=lambda r: (r["expires_at"] is None, r["expires_at"] or 0, r["granted_at"]))
+    return {"status": "available", "available_count": count,
+            "details_status": "complete" if len(resets) == count else "partial", "resets": resets}
+
+
+def _project_banked_resets(summary):
+    if summary is None:
+        raise ReadFailure("no_data")
+    summary = _object(summary)
+    credits = summary.get("credits")
+    if credits is None:
+        return _reset_report(summary.get("availableCount"), None)
+    if not isinstance(credits, list):
+        raise ReadFailure("invalid_response")
+    seen = set()
+    rows = []
+    for credit in credits:
+        credit = _object(credit)
+        status = credit.get("status")
+        if status in ("redeeming", "redeemed", "unknown"):
+            continue
+        identity = credit.get("id")
+        if status != "available" or not isinstance(identity, str) or not identity or identity in seen:
+            raise ReadFailure("invalid_response")
+        seen.add(identity)  # Used only for validation; never sent across the socket.
+        rows.append({"granted_at": credit.get("grantedAt"), "expires_at": credit.get("expiresAt")})
+    return _reset_report(summary.get("availableCount"), rows)
+
+
 def _activity(summary, buckets):
     summary = {} if summary is None else _object(summary)
     values = {key: _integer(summary.get(key), optional=True) for key in SUMMARY_FIELDS.values()}
@@ -140,6 +182,8 @@ def _activity(summary, buckets):
 def project_read(operation, result):
     """Build the public response on the host, before anything crosses its socket."""
     result = _object(result)
+    if operation == "banked_resets":
+        return _project_banked_resets(result.get("rateLimitResetCredits"))
     if operation == "allowance":
         meters = result.get("rateLimitsByLimitId")
         if meters is not None:
@@ -191,6 +235,9 @@ class CodexSource:
     def activity(self):
         return self._read("activity")
 
+    def banked_resets(self):
+        return self._read("banked_resets")
+
     def _read(self, operation):
         if self.socket_path is None or self.socket_path == "":
             return unavailable("not_configured")
@@ -213,6 +260,8 @@ class CodexSource:
                 raise ReadFailure("invalid_response")
             if operation == "allowance":
                 return _windows(message.get("windows"))
+            if operation == "banked_resets":
+                return _reset_report(message.get("available_count"), message.get("resets"))
             if message.get("scope") != "chatgpt_account":
                 raise ReadFailure("invalid_response")
             return _activity(message.get("summary"), message.get("daily_usage"))

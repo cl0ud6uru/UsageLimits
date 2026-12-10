@@ -23,7 +23,7 @@ from usagelimits.server import Handler, main
 class PipeEnd:
     def __init__(self, read_fd, write_fd):
         self.reader = os.fdopen(read_fd, "rb")
-        self.writer = os.fdopen(write_fd, "wb")
+        self.writer = os.fdopen(write_fd, "wb", buffering=0)
 
     def sendall(self, data):
         self.writer.write(data)
@@ -60,7 +60,10 @@ def exchange(server, method, path, body, headers):
         client.putrequest(method, path, skip_host=True, skip_accept_encoding=True)
         for key, value in headers:
             client.putheader(key, value)
-        client.endheaders(body)
+        # An auth rejection can arrive after the headers, before the client
+        # finishes its body. Read and assert the actual HTTP response anyway.
+        with contextlib.suppress(BrokenPipeError):
+            client.endheaders(body)
         with client.getresponse() as response:
             return response.status, dict(response.getheaders()), response.read()
     finally:
@@ -117,7 +120,7 @@ class ProtocolTests(unittest.TestCase):
         self.assertEqual(status, 200)
         tools = listing["result"]["tools"]
         self.assertEqual({t["name"] for t in tools}, {
-            "codex_allowance_windows", "chatgpt_token_activity", "chatgpt_remaining_quota",
+            "codex_allowance_windows", "codex_banked_resets", "chatgpt_token_activity", "chatgpt_remaining_quota",
             "openai_completion_usage", "openai_spend",
         })
         for tool in tools:
@@ -198,6 +201,7 @@ class ProtocolTests(unittest.TestCase):
                                          "project_ids": [sentinel]}),
             ("openai_spend", {"organization_id": sentinel}),
             ("codex_allowance_windows", {"method": sentinel}),
+            ("codex_banked_resets", {"redeem": True}),
             ("openai_spend", {"start_date": "2025-01-01", "end_date": "2025-02-02"}),
         ]:
             _, reply = self.rpc("tools/call", {"name": name, "arguments": args})

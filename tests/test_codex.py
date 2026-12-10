@@ -146,9 +146,11 @@ class CodexHelperTests(unittest.TestCase):
             "assert sys.stdin.read() == ''\n"
         )
 
-    def test_fake_child_on_both_reads_and_socket_projection(self):
+    def test_fake_child_on_all_projections_and_socket_projection(self):
         for name, method, raw in [
             ("allowance", "account/rateLimits/read", QUOTA), ("activity", "account/usage/read", ACTIVITY),
+            ("banked_resets", "account/rateLimits/read", {"rateLimitResetCredits": {"availableCount": 1,
+             "credits": [{"id": "synthetic-private", "status": "available", "grantedAt": 100, "expiresAt": 200}]}}),
         ]:
             with self.subTest(name=name):
                 self.make_fixture(method, {"id": 1, "result": raw})
@@ -178,7 +180,8 @@ class CodexHelperTests(unittest.TestCase):
 
     def test_invalid_commands_never_start_children(self):
         with patch.object(host_helper, "query_codex") as query:
-            for command in [b"", b"account/read\n", b"allowance", b"activity\nxyz", b"activity\0"]:
+            for command in [b"", b"account/read\n", b"allowance", b"activity\nxyz", b"activity\0",
+                            b"redeem\n", b"banked_resets\nredeem\n", b"account/rateLimitResetCredit/consume\n"]:
                 stream = MemorySocket(command)
                 host_helper.handle_connection(stream, self.executable, self.directory)
                 self.assertEqual(json.loads(stream.sent), {"status": "unavailable", "reason": "invalid_request"})
@@ -192,6 +195,13 @@ class CodexHelperTests(unittest.TestCase):
             self.assertEqual(host_helper.query_codex(self.executable, "activity", self.directory)["reason"], "timeout")
 
     def test_untrusted_helper_responses_are_projected_again(self):
+        wire = {"status": "available", "available_count": 2, "details_status": "complete",
+                "resets": [{"granted_at": 100, "expires_at": 120, "id": "synthetic-private"}],
+                "accountId": "synthetic-private"}
+        with patch.object(codex.socket, "socket", return_value=MemorySocket(json.dumps(wire).encode())):
+            self.assertEqual(codex.CodexSource("/fixture/usage.sock").banked_resets(), {
+                "status": "available", "available_count": 2, "details_status": "partial",
+                "resets": [{"granted_at": 100, "expires_at": 120}]})
         good = codex.project_read("allowance", QUOTA)
         good["windows"][0].update({"remaining_percent": "synthetic-private", "private": "synthetic-private"})
         good["private"] = "synthetic-private"
