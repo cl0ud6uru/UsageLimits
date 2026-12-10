@@ -23,6 +23,9 @@ credentials/
 private/
 .codex/
 .ssh/
+.git-credentials
+.netrc
+_netrc
 id_rsa
 id_ed25519
 id_ecdsa*
@@ -50,6 +53,9 @@ docker-compose.override.*
 # Never publish runtime or diagnostic captures, sockets or backup bundles.
 *.sock
 *.log
+*.jsonl
+*.ndjson
+*.har
 logs/
 backups/
 *.bak

@@ -41,10 +41,10 @@ PY
 docker compose config --quiet && docker compose up -d --build --wait
 ```
 
-The new private directory is **outside the checkout**. The container gets only the `agents` file of SHA-256 verifiers; the bearer stays in `client.headers` for your local test. The base configuration publishes only `127.0.0.1:8765` and enables no data sources. Run `curl -fsS http://127.0.0.1:8765/healthz` for liveness. To test a real MCP call:
+The new private directory is **outside the checkout**. The container gets only the `agents` file of SHA-256 verifiers; the bearer stays in `client.headers` for your local test. The base configuration publishes only `127.0.0.1:8765` and enables no data sources. Run `curl -q --noproxy '*' -fsS http://127.0.0.1:8765/healthz` for liveness. The `-q` and `--noproxy` flags keep local curl settings and HTTP proxies out of the bearer request. To test a real MCP call:
 
 ```sh
-curl --fail-with-body -sS http://127.0.0.1:8765/mcp \
+curl -q --noproxy '*' --fail-with-body -sS http://127.0.0.1:8765/mcp \
   -H "@$(dirname "$USAGELIMITS_AGENTS_SOURCE")/client.headers" \
   -H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' \
   -H 'MCP-Protocol-Version: 2025-06-18' \
@@ -60,6 +60,6 @@ With no provider attached, expect `structuredContent` to be `{"status":"unavaila
 
 ## Access and verification
 
-Use a separate high-entropy bearer per approved client and a private authenticated route for remote access. All authorized clients of an instance can read its configured reports; use separate instances for different trust scopes. Never publish the service itself to the internet. Store `0600` allowlists and keys outside Git; restart the MCP service after changing an allowlist. The Docker build allowlists runtime source files and excludes the host helper, tests, and secrets.
+Use a separate high-entropy bearer per approved client and a private authenticated route for remote access. Authorization is **per client, not per conversation**: do not attach this server to a shared agent profile with unapproved conversations. All authorized clients of an instance can read its configured reports; use separate instances for different trust scopes. Never publish the service itself to the internet. Store `0600` allowlists and keys outside Git; restart the MCP service after changing an allowlist. The Docker build allowlists runtime source files and excludes the host helper, tests, and secrets. Transport diagnostics can include a validated request ID, but not bearer values, account IDs, or reset details.
 
 Run `python3 -m unittest discover -s tests -q` for the synthetic suite. For a deployed instance, also test a real authorized read, missing and incorrect bearers (`401`), and the loopback-only port binding. A healthy container alone does not prove that a provider is connected.
